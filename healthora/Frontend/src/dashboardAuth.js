@@ -26,50 +26,36 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
-    const token =
-    await user.getIdToken();
+    // The backend may be asleep or down. The page, its menu and logout must
+    // still work, so fall back to the Firebase details in that case.
+    let mongoUser = null;
 
-const response =
-    await fetch(
-        "https://healthora.onrender.com/api/users/profile",
-        {
-            method: "GET",
+    try {
 
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization":
-                    `Bearer ${token}`
+        const token = await user.getIdToken();
+
+        const response = await fetch(
+            "https://healthora.onrender.com/api/users/profile",
+            {
+                method: "GET",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                }
             }
+        );
+
+        if (!response.ok) {
+            throw new Error(`Profile API failed: ${response.status}`);
         }
-    );
 
+        mongoUser = (await response.json()).data;
 
-if (!response.ok) {
+    } catch (error) {
 
-    throw new Error(
-        `Profile API failed: ${response.status}`
-    );
+        console.error("Profile loading failed:", error);
 
-}
-
-
-const profileResult =
-    await response.json();
-
-
-console.log(
-    "✅ MongoDB profile:",
-    profileResult
-);
-
-const mongoUser =
-    profileResult.data;
-
-console.log(
-    "✅ MongoDB user:",
-    mongoUser
-);
-
+    }
 
 
     // ================= FIRESTORE USER =================
