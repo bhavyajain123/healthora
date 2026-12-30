@@ -5,6 +5,13 @@ const { auth } =
 const firebaseAuth =
   async (req, res, next) => {
 
+    if (!auth) {
+      return res.status(503).json({
+        success: false,
+        message: "Login is not set up on the server yet"
+      });
+    }
+
     try {
 
       const authHeader =

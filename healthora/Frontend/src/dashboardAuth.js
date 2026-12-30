@@ -13,11 +13,7 @@ import {
 
 import { auth, db } from "./firebase";
 
-console.log("Dashboard auth check started");
-
 onAuthStateChanged(auth, async (user) => {
-
-    console.log("Firebase user:", user);
 
     // ================= LOGGED OUT =================
 
@@ -26,9 +22,20 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
-    // The backend may be asleep or down. The page, its menu and logout must
-    // still work, so fall back to the Firebase details in that case.
-    let mongoUser = null;
+    // Show the page with the Firebase details first. The free backend can
+    // take a minute to wake up, and the menu and logout must work meanwhile.
+    showUser(user, null);
+
+    setUpUserMenu();
+
+    loadMongoUser(user);
+
+    ensureFirestoreUser(user);
+
+});
+
+
+async function loadMongoUser(user) {
 
     try {
 
@@ -37,9 +44,7 @@ onAuthStateChanged(auth, async (user) => {
         const response = await fetch(
             "https://healthora.onrender.com/api/users/profile",
             {
-                method: "GET",
                 headers: {
-                    "Content-Type": "application/json",
                     "Authorization": `Bearer ${token}`
                 }
             }
@@ -49,7 +54,7 @@ onAuthStateChanged(auth, async (user) => {
             throw new Error(`Profile API failed: ${response.status}`);
         }
 
-        mongoUser = (await response.json()).data;
+        showUser(user, (await response.json()).data);
 
     } catch (error) {
 
@@ -57,6 +62,10 @@ onAuthStateChanged(auth, async (user) => {
 
     }
 
+}
+
+
+async function ensureFirestoreUser(user) {
 
     // ================= FIRESTORE USER =================
 
@@ -99,8 +108,12 @@ onAuthStateChanged(auth, async (user) => {
 
     }
 
+}
 
-    // ================= USER NAME & PROFILE IMAGE =================
+
+function showUser(user, mongoUser) {
+
+// ================= USER NAME & PROFILE IMAGE =================
 
 const userName =
     (mongoUser?.name ||
@@ -115,6 +128,16 @@ const profileImage =
 
 const firstLetter =
     userName.charAt(0).toUpperCase();
+
+
+const hour = new Date().getHours();
+
+const greeting =
+    hour < 12
+        ? "Good Morning"
+        : hour < 17
+            ? "Good Afternoon"
+            : "Good Evening";
 
 
 // ================= HEADER NAME =================
@@ -163,12 +186,14 @@ if (userAvatarElement) {
 
 // ================= PROFILE AVATAR =================
 
-// ================= PROFILE AVATAR =================
-
 const profileAvatar =
     document.querySelector(".profile-avatar-large");
 
-if (profileAvatar) {
+// The avatar made on the avatar page wins over the photo or first letter.
+if (
+    profileAvatar &&
+    !profileAvatar.classList.contains("has-wellness-avatar")
+) {
 
     profileAvatar.innerHTML = "";
 
@@ -230,7 +255,7 @@ if (profileEmail) {
     if (homeGreeting) {
 
         homeGreeting.textContent =
-            `Good Evening, ${userName} 👋`;
+            `${greeting}, ${userName} 👋`;
 
     }
 
@@ -255,150 +280,10 @@ if (profileCardEmailElement) {
         "";
 }
 
-    // ================= PROFILE EDIT =================
-
-const editProfileButton =
-    document.querySelector(
-        ".profile-card .primary-button"
-    );
-
-if (editProfileButton) {
-
-    editProfileButton.onclick = async () => {
-
-        const newName =
-            prompt(
-                "Enter your new name:",
-                user.displayName || ""
-            );
-
-        if (newName === null) {
-            return;
-        }
-
-        const cleanName =
-            newName.trim();
-
-        if (!cleanName) {
-
-            alert(
-                "Name cannot be empty."
-            );
-
-            return;
-        }
-
-
-            try {
-
-                const token =
-                    await user.getIdToken();
-
-                const response =
-    await fetch(
-        "https://healthora.onrender.com/api/users/profile",
-                        {
-                            method: "PUT",
-
-                            headers: {
-                                "Content-Type":
-                                    "application/json",
-
-                                "Authorization":
-                                    `Bearer ${token}`
-                            },
-
-                            body: JSON.stringify({
-                                name: cleanName
-                            })
-                        }
-                    );
-
-
-                const result =
-                    await response.json();
-
-
-                if (!response.ok) {
-
-                    throw new Error(
-                        result.message ||
-                        "Profile update failed"
-                    );
-
-                }
-
-
-                // Firebase display name bhi update
-                await import("firebase/auth")
-                    .then(
-                        ({ updateProfile }) =>
-                            updateProfile(
-                                user,
-                                {
-                                    displayName:
-                                        cleanName
-                                }
-                            )
-                    );
-
-
-                // Screen par immediately update
-                if (profileName) {
-
-                    profileName.textContent =
-                        cleanName;
-
-                }
-
-                if (userNameElement) {
-
-                    userNameElement.textContent =
-                        `Hi, ${cleanName}`;
-
-                }
-
-                if (homeGreeting) {
-
-                    homeGreeting.textContent =
-                        `Good Evening, ${cleanName} 👋`;
-
-                }
-
-                if (profileAvatar) {
-
-                    profileAvatar.textContent =
-                        cleanName
-                            .charAt(0)
-                            .toUpperCase();
-
-                }
-
-
-                alert(
-                    "Profile updated successfully!"
-                );
-
-
-            } catch (error) {
-
-                console.error(
-                    "❌ Profile update error:",
-                    error
-                );
-
-                alert(
-                    "Profile update failed: " +
-                    error.message
-                );
-
-            }
-
-        }
-    
-
 }
 
+
+function setUpUserMenu() {
 
     // ================= USER MENU =================
 
@@ -695,4 +580,4 @@ linkGithubButton.addEventListener(
 
 });
 
-});
+}

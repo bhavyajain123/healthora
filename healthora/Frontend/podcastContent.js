@@ -1,4 +1,4 @@
-const podcastData = {
+export const podcastData = {
 
 
     "The Science of a Healthy Mindset": {
@@ -380,4 +380,4 @@ const podcastData = {
         `
     }
 
-};
+};

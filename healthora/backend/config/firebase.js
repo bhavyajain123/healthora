@@ -8,27 +8,38 @@ const {
     getAuth
 } = require("firebase-admin/auth");
 
-let serviceAccount;
+function loadServiceAccount() {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_B64) {
+        return JSON.parse(
+            Buffer.from(
+                process.env.FIREBASE_SERVICE_ACCOUNT_B64,
+                "base64"
+            ).toString("utf8")
+        );
+    }
 
-if (process.env.FIREBASE_SERVICE_ACCOUNT_B64) {
-    serviceAccount = JSON.parse(
-        Buffer.from(
-            process.env.FIREBASE_SERVICE_ACCOUNT_B64,
-            "base64"
-        ).toString("utf8")
-    );
-} else {
-    serviceAccount = require("./serviceAccountKey.json");
+    return require("./serviceAccountKey.json");
 }
 
-const firebaseApp =
-    getApps().length > 0
-        ? getApps()[0]
-        : initializeApp({
-              credential: cert(serviceAccount)
-          });
+let firebaseApp = null;
+let auth = null;
 
-const auth = getAuth(firebaseApp);
+// Articles, podcasts and the AI chat work without Firebase, so a missing key
+// must not stop the whole server.
+try {
+    firebaseApp =
+        getApps()[0] ||
+        initializeApp({
+            credential: cert(loadServiceAccount())
+        });
+
+    auth = getAuth(firebaseApp);
+} catch (error) {
+    console.error(
+        "Firebase is not set up (FIREBASE_SERVICE_ACCOUNT_B64):",
+        error.message
+    );
+}
 
 module.exports = {
     firebaseApp,
