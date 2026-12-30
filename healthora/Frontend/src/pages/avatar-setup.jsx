@@ -55,6 +55,8 @@ function AvatarSetup() {
   const [saving, setSaving] = useState(false);
 
  const saveAvatar = async () => {
+    await auth.authStateReady();
+
     const user = auth.currentUser;
 
     if (!user) {
@@ -73,37 +75,39 @@ function AvatarSetup() {
       outfit,
     };
 
+    // The dashboard reads this copy first
+    localStorage.setItem(
+      `healthoraAvatar_${user.uid}`,
+      JSON.stringify(avatarData)
+    );
+
+    localStorage.setItem(
+      `healthoraAvatarSetupComplete_${user.uid}`,
+      "true"
+    );
+
     try {
       // Save avatar to the signed-in user's Firestore document
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          avatar: avatarData,
-          avatarSetupComplete: true,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      // Keep a local copy for existing frontend features
-      localStorage.setItem(
-        `healthoraAvatar_${user.uid}`,
-        JSON.stringify(avatarData)
-      );
-
-      localStorage.setItem(
-        `healthoraAvatarSetupComplete_${user.uid}`,
-        "true"
-      );
-
-      window.location.href = "/dashboard.html";
+      await Promise.race([
+        setDoc(
+          doc(db, "users", user.uid),
+          {
+            avatar: avatarData,
+            avatarSetupComplete: true,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Firestore timeout")), 8000)
+        ),
+      ]);
     } catch (error) {
+      // The avatar is kept in this browser, so carry on to the dashboard.
       console.error("Avatar save error:", error);
-      alert(
-        "Avatar save nahi ho paya. Please check your internet connection and Firebase Firestore rules."
-      );
-      setSaving(false);
     }
+
+    window.location.href = "/dashboard.html";
   };
 
   return (
@@ -291,4 +295,4 @@ function AvatarSetup() {
   );
 }
 
-export default AvatarSetup;
+export default AvatarSetup;

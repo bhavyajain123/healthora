@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     signInWithEmailAndPassword,
@@ -9,6 +9,7 @@ import {
     
 } from "firebase/auth";
 import { auth } from "../firebase";
+import { authErrorMessage } from "../authErrors";
 import "../styles/auth.css";
 function Login() {
     const navigate = useNavigate();
@@ -17,48 +18,16 @@ function Login() {
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
 
-    async function syncUserWithBackend() {
+    const [loading, setLoading] = useState(false);
 
-    const user = auth.currentUser;
-
-    if (!user) {
-        return;
-    }
-
-    const token =
-        await user.getIdToken();
-
-    const response =
-        await fetch(
-            "https://healthora.onrender.com/api/users/profile",
-            {
-                method: "GET",
-
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization":
-                        `Bearer ${token}`
-                }
+    // Already signed in: go straight to the dashboard.
+    useEffect(() => {
+        auth.authStateReady().then(() => {
+            if (auth.currentUser) {
+                window.location.replace("/dashboard.html");
             }
-        );
-
-    if (!response.ok) {
-
-        throw new Error(
-            `Profile API failed: ${response.status}`
-        );
-
-    }
-
-    const result =
-        await response.json();
-
-    console.log(
-        "✅ MongoDB user synced:",
-        result
-    );
-
-}
+        });
+    }, []);
 
     async function handleLogin(event) {
         event.preventDefault();
@@ -68,28 +37,27 @@ function Login() {
             return;
         }
 
+        setLoading(true);
+
         try {
-    await signInWithEmailAndPassword(
-        auth,
-        email,
-        password
-    );
 
-    console.log("✅ Firebase login successful");
+            await signInWithEmailAndPassword(
+                auth,
+                email.trim(),
+                password
+            );
 
-    window.location.href = "/dashboard.html";
+            window.location.href = "/dashboard.html";
 
-} catch (error) {
-    console.error("FULL FIREBASE ERROR:", error);
-    console.log("FIREBASE ERROR CODE:", error.code);
-    console.log("FIREBASE ERROR MESSAGE:", error.message);
+        } catch (error) {
 
-    alert(
-        "Firebase Error:\n\n" +
-        "Code: " + error.code +
-        "\n\nMessage: " + error.message
-    );
-}
+            console.error("Login failed:", error);
+
+            alert(authErrorMessage(error));
+
+            setLoading(false);
+
+        }
     }
 
     const handleGoogleLogin = async () => {
@@ -105,8 +73,10 @@ window.location.href =
     } catch (error) {
         console.error("Google Login Error:", error);
 
-        if (error.code !== "auth/popup-closed-by-user") {
-            alert("Google login failed: " + error.message);
+        const message = authErrorMessage(error);
+
+        if (message) {
+            alert(message);
         }
     }
 };
@@ -136,19 +106,14 @@ window.location.href =
                 "This email is already registered. Please login with Google first, then link GitHub from the dashboard."
             );
 
-        } else if (
-            error.code ===
-            "auth/popup-closed-by-user"
-        ) {
-
-            console.log("GitHub popup closed.");
-
         } else {
 
-            alert(
-                "GitHub login failed: " +
-                error.message
-            );
+            const message = authErrorMessage(error);
+
+            if (message) {
+                alert(message);
+            }
+
         }
     }
 };
@@ -412,11 +377,11 @@ window.location.href =
         }
 
         try {
-            await sendPasswordResetEmail(auth, email);
-            alert("Password reset email sent! Check your inbox.");
+            await sendPasswordResetEmail(auth, email.trim());
+            alert("If this email has an account, a reset link is on its way. Check your inbox and spam folder.");
         } catch (error) {
             console.error("Password Reset Error:", error);
-            alert("Unable to send password reset email.");
+            alert(authErrorMessage(error));
         }
     }}
 >
@@ -429,9 +394,10 @@ window.location.href =
                         <button
                             type="submit"
                             className="login-button"
+                            disabled={loading}
                         >
                             <span>
-                                Log In
+                                {loading ? "Logging in..." : "Log In"}
                             </span>
 
                             <span>
@@ -502,4 +468,4 @@ window.location.href =
 
   }
 
-export default Login;
+export default Login;

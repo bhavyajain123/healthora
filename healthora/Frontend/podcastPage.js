@@ -1,3 +1,5 @@
+import { podcastData } from "./podcastContent.js";
+
 const API_URL =
     "https://healthora.onrender.com/api/podcasts";
 
@@ -161,219 +163,204 @@ function getVideoFile(podcast) {
 
 
 // =========================
+// PODCASTS SHIPPED WITH THE SITE
+// =========================
+
+const normalizeTitle = (value) =>
+    (value || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+
+function findBundledPodcast(name) {
+
+    const match =
+        Object.keys(podcastData).find(
+            (item) =>
+                normalizeTitle(item) ===
+                normalizeTitle(name)
+        );
+
+    if (!match) {
+        return null;
+    }
+
+    const { image: thumbnail, ...rest } =
+        podcastData[match];
+
+    return { title: match, thumbnail, ...rest };
+
+}
+
+
+function showPodcast(podcast) {
+
+    // =========================
+    // DISPLAY DATA
+    // =========================
+
+   image.src = podcast.thumbnail
+? "/" + podcast.thumbnail.replace(/^src\/assets\//, "assets/")
+: "";
+    image.alt =
+        podcast.title;
+
+
+    category.textContent =
+        (
+            podcast.category ||
+            "General"
+        ).toUpperCase();
+
+
+    title.textContent =
+        podcast.title;
+
+
+    host.textContent =
+        `By ${
+            podcast.host ||
+            "Healthora Team"
+        }`;
+
+
+    duration.textContent =
+        podcast.duration ||
+        "00:00";
+
+
+    content.innerHTML =
+        podcast.content ||
+        `<p>${podcast.description || ""}</p>`;
+
+
+    // =========================
+    // FIND VIDEO
+    // =========================
+
+    const videoFile =
+        getVideoFile(podcast);
+
+
+    console.log(
+        "Podcast:",
+        podcast.title
+    );
+
+
+    console.log(
+        "Video:",
+        videoFile
+    );
+
+
+    // =========================
+    // PLAY PODCAST
+    // =========================
+
+    if (playButton) {
+
+        playButton.onclick =
+            function () {
+
+                if (!videoFile) {
+
+                    alert(
+                        "Video for this podcast is not available."
+                    );
+
+                    return;
+
+                }
+
+
+                podcastVideo.src =
+                   `https://healthora.onrender.com/videos/${videoFile}`
+
+
+                podcastVideo.style.display =
+                    "block";
+
+
+                podcastVideo.load();
+
+
+                podcastVideo.play();
+
+
+                playButton.textContent =
+                    "▶ Playing Podcast";
+
+            };
+
+    }
+
+}
+
+
+// =========================
 // LOAD PODCAST
 // =========================
 
 async function loadPodcast() {
 
+    // Show the bundled copy at once; the free backend can take a minute
+    // to wake up.
+    const bundled =
+        findBundledPodcast(selectedTitle);
+
+    if (bundled) {
+        showPodcast(bundled);
+    } else {
+        title.textContent = "Loading podcast...";
+        content.textContent =
+            "This can take up to a minute the first time.";
+    }
+
     try {
 
-        console.log(
-            "Loading podcast from backend..."
-        );
-
-
-        const response =
-            await fetch(API_URL);
-
+        const response = await fetch(API_URL);
 
         if (!response.ok) {
-
-            throw new Error(
-                `HTTP ${response.status}`
-            );
-
+            throw new Error(`HTTP ${response.status}`);
         }
-
-
-        const result =
-            await response.json();
-
 
         const podcasts =
-            result.data || [];
+            (await response.json()).data || [];
 
+        const podcast =
+            podcasts.find(
+                (item) => selectedId && item._id === selectedId
+            ) ||
+            podcasts.find(
+                (item) =>
+                    selectedTitle &&
+                    normalizeTitle(item.title) ===
+                    normalizeTitle(selectedTitle)
+            );
 
-        let podcast = null;
+        if (podcast) {
 
+            showPodcast({
+                ...podcast,
+                content: findBundledPodcast(podcast.title)?.content
+            });
 
-        // =========================
-        // SEARCH BY MONGODB ID
-        // =========================
+        } else if (!bundled) {
 
-        if (selectedId) {
-
-            podcast =
-                podcasts.find(
-                    item =>
-                        item._id ===
-                        selectedId
-                );
-
-        }
-
-
-        // =========================
-        // SEARCH BY TITLE
-        // =========================
-
-        if (
-            !podcast &&
-            selectedTitle
-        ) {
-
-            podcast =
-                podcasts.find(
-                    item =>
-                        item.title
-                            .trim()
-                            .toLowerCase() ===
-                        selectedTitle
-                            .trim()
-                            .toLowerCase()
-                );
-
-        }
-
-
-        // =========================
-        // PODCAST NOT FOUND
-        // =========================
-
-        if (!podcast) {
-
-            title.textContent =
-                "Podcast Not Found";
-
+            title.textContent = "Podcast Not Found";
             content.textContent =
                 "Sorry, this podcast could not be found.";
 
-            return;
-
         }
 
+    } catch (error) {
 
-        // =========================
-        // DISPLAY DATA
-        // =========================
+        console.error("Podcast loading failed:", error);
 
-       image.src = podcast.thumbnail
-    ? "/" + podcast.thumbnail.replace(/^src\/assets\//, "assets/")
-    : "";
-        image.alt =
-            podcast.title;
-
-
-        category.textContent =
-            (
-                podcast.category ||
-                "General"
-            ).toUpperCase();
-
-
-        title.textContent =
-            podcast.title;
-
-
-        host.textContent =
-            `By ${
-                podcast.host ||
-                "Healthora Team"
-            }`;
-
-
-        duration.textContent =
-            podcast.duration ||
-            "00:00";
-
-
-        content.textContent =
-            podcast.description || "";
-
-
-        // =========================
-        // FIND VIDEO
-        // =========================
-
-        const videoFile =
-            getVideoFile(podcast);
-
-
-        console.log(
-            "Podcast:",
-            podcast.title
-        );
-
-
-        console.log(
-            "Video:",
-            videoFile
-        );
-
-
-        // =========================
-        // PLAY PODCAST
-        // =========================
-
-        if (playButton) {
-
-            playButton.onclick =
-                function () {
-
-                    if (!videoFile) {
-
-                        alert(
-                            "Video for this podcast is not available."
-                        );
-
-                        return;
-
-                    }
-
-
-                    podcastVideo.src =
-                       `https://healthora.onrender.com/videos/${videoFile}`
-
-
-                    podcastVideo.style.display =
-                        "block";
-
-
-                    podcastVideo.load();
-
-
-                    podcastVideo.play();
-
-
-                    playButton.textContent =
-                        "▶ Playing Podcast";
-
-                };
-
+        if (!bundled) {
+            title.textContent = "Unable to Load Podcast";
+            content.textContent =
+                "The server did not respond. Please refresh in a minute.";
         }
-
-
-        console.log(
-            "✅ Podcast loaded:",
-            podcast.title
-        );
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "❌ Podcast API Error:",
-            error
-        );
-
-
-        title.textContent =
-            "Unable to Load Podcast";
-
-
-        content.textContent =
-            "Unable to connect to the backend.";
 
     }
 

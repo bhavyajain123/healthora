@@ -1,5 +1,11 @@
-const GEMINI_API_URL =
- "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+const MODELS_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models";
+
+// Google retires old models. The second name always points to a current one.
+const MODELS = [
+  process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  "gemini-flash-latest",
+];
 
 async function generateHealthResponse(message, history = []) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -32,16 +38,18 @@ async function generateHealthResponse(message, history = []) {
   ];
 
   let response;
+  let model = MODELS[0];
 
   // Retry temporary server and rate-limit errors up to 3 attempts.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       response = await fetch(
-        `${GEMINI_API_URL}?key=${encodeURIComponent(apiKey)}`,
+        `${MODELS_URL}/${model}:generateContent`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
           },
           body: JSON.stringify({
             systemInstruction: {
@@ -76,6 +84,11 @@ async function generateHealthResponse(message, history = []) {
         setTimeout(resolve, 1500 * (attempt + 1))
       );
 
+      continue;
+    }
+
+    if (response.status === 404 && model !== MODELS[1]) {
+      model = MODELS[1];
       continue;
     }
 
@@ -123,4 +136,4 @@ async function generateHealthResponse(message, history = []) {
   return answer;
 }
 
-module.exports = { generateHealthResponse };
+module.exports = { generateHealthResponse };

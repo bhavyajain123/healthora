@@ -1,9 +1,14 @@
 
 const API_BASE_URL = "https://healthora.onrender.com";
 import { auth, db } from "./src/firebase.js";
-import { onAuthStateChanged } from "firebase/auth";
+import {
+    onAuthStateChanged,
+    updateProfile as updateFirebaseProfile
+} from "firebase/auth";
+import { podcastData } from "./podcastContent.js";
 onAuthStateChanged(auth, async function(user) {
     if (user) {
+        useProfileOf(user);
         await loadProfileFromMongoDB();
     }
 });
@@ -14,6 +19,19 @@ import {
     arrayUnion,
     arrayRemove
 } from "firebase/firestore";
+
+function greetingForNow() {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good Morning";
+    return hour < 17 ? "Good Afternoon" : "Good Evening";
+}
+
+// Images are served from /assets; stored paths still say src/assets.
+function assetUrl(path) {
+    return path
+        ? path.replace(/^\/?src\/assets\//, "/assets/")
+        : "";
+}
 
 function paintSavedWellnessAvatar(element, avatarData) {
     if (!element || !avatarData) return;
@@ -2048,11 +2066,44 @@ let profileData =
     JSON.parse(
         localStorage.getItem("healthoraProfile")
     ) || {
-        name: "Bhavya Jain",
+        name: "",
         email: "",
         bio: "Health enthusiast",
         image: ""
     };
+
+// The saved profile belongs to whoever used this browser last. Start fresh
+// when a different account signs in.
+function useProfileOf(user) {
+
+    const email =
+        (user.email || "").toLowerCase();
+
+    if (
+        (profileData.email || "").toLowerCase() !== email ||
+        !profileData.name
+    ) {
+
+        profileData = {
+            name:
+                user.displayName ||
+                email.split("@")[0] ||
+                "User",
+            email: email,
+            bio: "Health enthusiast",
+            image: user.photoURL || ""
+        };
+
+        localStorage.setItem(
+            "healthoraProfile",
+            JSON.stringify(profileData)
+        );
+
+    }
+
+    updateProfile();
+
+}
 
     // ================= LOAD PROFILE FROM MONGODB =================
 
@@ -2141,23 +2192,6 @@ localStorage.setItem(
 
 updateProfile();
 
-const mongoUpdated =
-    await updateMongoProfile();
-
-if (mongoUpdated) {
-
-    alert(
-        "Profile updated successfully!"
-    );
-
-} else {
-
-    alert(
-        "Profile updated locally, but MongoDB update failed."
-    );
-
-}
-
 
         console.log(
             "✅ Profile loaded from MongoDB"
@@ -2175,93 +2209,6 @@ if (mongoUpdated) {
     }
 
 }
-
-async function updateMongoProfile() {
-
-    try {
-
-        const user =
-            auth.currentUser;
-
-        if (!user) {
-
-            console.log(
-                "No Firebase user logged in"
-            );
-
-            return false;
-        }
-
-
-        const token =
-            await user.getIdToken();
-
-
-        const response =
-            await fetch(
-                `https://healthora.onrender.com/api/users/profile`,
-                {
-                    method: "PUT",
-
-                    headers: {
-                        "Content-Type":
-                            "application/json",
-
-                        "Authorization":
-                            `Bearer ${token}`
-                    },
-
-                    body: JSON.stringify({
-
-                        name:
-                            profileData.name,
-
-                        profileImage:
-                            profileData.image || ""
-
-                    })
-                }
-            );
-
-
-        const result =
-            await response.json();
-
-
-        if (!response.ok) {
-
-            console.error(
-                "MongoDB profile update failed:",
-                result
-            );
-
-            return false;
-        }
-
-
-        console.log(
-            "✅ MongoDB profile updated:",
-            result
-        );
-
-
-        return true;
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "❌ MongoDB profile update error:",
-            error
-        );
-
-        return false;
-
-    }
-
-}
-
 
 // ================= EDIT PROFILE =================
 
@@ -2400,6 +2347,12 @@ document.addEventListener(
             }
 
 
+            await updateFirebaseProfile(
+                user,
+                { displayName: cleanName }
+            ).catch(console.error);
+
+
             // Update local UI
 
             profileData.name =
@@ -2478,23 +2431,26 @@ function updateProfile() {
             profileData.bio;
     }
 
+    const name = profileData.name;
+
+    const greeting =
+        document.getElementById("home-greeting");
+
+    if (greeting) {
+        greeting.textContent = name
+            ? `${greetingForNow()}, ${name} 👋`
+            : `${greetingForNow()} 👋`;
+    }
+
+    const headerUserName =
+        document.getElementById("header-user-name");
+
+    if (headerUserName) {
+        headerUserName.textContent =
+            name ? `Hi, ${name}` : "Hi";
+    }
+
 }
-// Update Home greeting
-
-const homeGreeting =
-    document.getElementById(
-        "home-greeting"
-    );
-
-if (homeGreeting) {
-
-    homeGreeting.textContent =
-        "Good Evening, " +
-        profileData.name +
-        " 👋";
-
-}
-
 // Update top-right header profile
 
 // ================= TOP-RIGHT HEADER PROFILE =================
@@ -2504,11 +2460,6 @@ if (homeGreeting) {
 const headerAvatar =
     document.getElementById(
         "header-avatar"
-    );
-
-const headerName =
-    document.getElementById(
-        "header-user-name"
     );
 
 if (headerAvatar) {
@@ -2528,12 +2479,6 @@ if (headerAvatar) {
     }
 }
 
-if (headerName) {
-
-    headerName.textContent =
-        "Hi, " +
-        profileData.name;
-}
 
 
 document.addEventListener(
@@ -3921,7 +3866,7 @@ card.dataset.category =
             <div class="image-container">
 
                 <img
-                    src="${item.image}"
+                    src="${assetUrl(item.image)}"
                     class="content-image"
                     alt="${interest}"
                 >
@@ -4860,7 +4805,7 @@ function showContinueReading() {
         <div class="image-container">
 
             <img
-                src="${item.image}"
+                src="${assetUrl(item.image)}"
                 class="content-image"
                 alt="${item.category}"
             >
@@ -5629,6 +5574,47 @@ document.addEventListener(
 
 
 
+// Cards written in dashboard.html (home, trending, podcasts) open too.
+document.addEventListener(
+    "click",
+    function(event) {
+
+        const card =
+            event.target.closest(
+                "#home .content-card, .trending-item, #podcasts .podcast-card"
+            );
+
+        const heading =
+            card?.querySelector("h3, h4, strong");
+
+        if (
+            !heading ||
+            event.target.closest("button, a")
+        ) {
+            return;
+        }
+
+        const cardTitle =
+            heading.textContent
+                .replace(/\s+/g, " ")
+                .trim();
+
+        const same = (name) =>
+            name.toLowerCase() === cardTitle.toLowerCase();
+
+        const page =
+            Object.keys(podcastData).some(same)
+                ? "podcast.html"
+                : "article.html";
+
+        window.location.href =
+            `${page}?title=${encodeURIComponent(cardTitle)}`;
+
+    }
+);
+
+
+
 /* =========================================================
    LOAD PODCASTS FROM BACKEND
 ========================================================= */
@@ -5675,22 +5661,12 @@ async function loadPodcastsFromBackend() {
             result.data || [];
 
 
+        // Keep the built-in cards when the database has none.
         if (podcasts.length === 0) {
-
-            podcastLibrary.innerHTML = `
-                <p style="
-                    padding:20px;
-                    color:#718080;
-                ">
-                    No podcasts available.
-                </p>
-            `;
-
             return;
         }
 
 
-        
         podcastLibrary.innerHTML = "";
 
 
@@ -5764,14 +5740,7 @@ async function loadPodcastsFromBackend() {
             error
         );
 
-        podcastLibrary.innerHTML = `
-            <p style="
-                padding:20px;
-                color:#d32f2f;
-            ">
-                Failed to load podcasts.
-            </p>
-        `;
+        // The built-in cards stay on screen.
 
     }
 
@@ -5781,8 +5750,6 @@ async function loadPodcastsFromBackend() {
 
 
 loadPodcastsFromBackend();
-
-loadProfileFromMongoDB();
 
 // ================= HEALTHORA WELLNESS TRACKER =================
 (() => {
@@ -8273,4 +8240,4 @@ if (keepGoingButton) {
         }
     );
 
-}
+}

@@ -1,5 +1,7 @@
 const express = require("express");
 const Podcast = require("../models/Podcast");
+const protect = require("../middleware/firebaseAuthMiddleware");
+const adminOnly = require("../middleware/adminMiddleware");
 
 const router = express.Router();
 
@@ -49,7 +51,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // POST create a new podcast
-router.post("/", async (req, res) => {
+router.post("/", protect, adminOnly, async (req, res) => {
   try {
     const podcast = await Podcast.create(req.body);
 
@@ -67,4 +69,4 @@ router.post("/", async (req, res) => {
   }
 });
 
-module.exports = router;
+module.exports = router;

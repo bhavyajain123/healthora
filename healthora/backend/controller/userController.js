@@ -2,6 +2,67 @@ const User = require("../models/User");
 const Article = require("../models/Article");
 
 
+// GitHub can hide the email, but every account here needs a unique one.
+const emailOf = (firebaseUser) =>
+  (
+    firebaseUser.email ||
+    `${firebaseUser.uid}@no-email.healthora`
+  ).toLowerCase();
+
+
+// Finds the database user for a Firebase login, or creates it.
+const findOrCreateUser = async (firebaseUser) => {
+
+  const { uid } = firebaseUser;
+  const email = emailOf(firebaseUser);
+
+  let user =
+    await User.findOne({ firebaseUid: uid });
+
+  if (user) {
+    return user;
+  }
+
+  // Existing user ko Firebase UID se link karo
+  user =
+    await User.findOne({ email });
+
+  if (user) {
+    user.firebaseUid = uid;
+    return user.save();
+  }
+
+  try {
+
+    return await User.create({
+      firebaseUid: uid,
+      name:
+        (firebaseUser.name || "").trim() ||
+        email.split("@")[0],
+      email,
+      profileImage: firebaseUser.picture || "",
+      role: "user"
+    });
+
+  } catch (error) {
+
+    // Another request from the same page created it a moment earlier.
+    if (error.code === 11000) {
+      const created =
+        await User.findOne({ firebaseUid: uid });
+
+      if (created) {
+        return created;
+      }
+    }
+
+    throw error;
+
+  }
+
+};
+
+
 // =========================
 // GET CURRENT USER PROFILE
 // =========================
@@ -10,74 +71,17 @@ const getProfile = async (req, res) => {
 
   try {
 
-    const firebaseUid = req.user.uid;
-
-    console.log("Firebase UID:", firebaseUid);
-console.log("Firebase Email:", req.user.email);
-
-    const email =
-      (req.user.email || "").toLowerCase();
-
-
-    let user =
-      await User.findOne({
-        firebaseUid: firebaseUid
-      }).select("-password");
-
-      console.log("MongoDB User:", user);
-
-
-    // Existing user ko Firebase UID se link karo
-    if (!user && email) {
-
-      user =
-        await User.findOne({
-          email: email
-        }).select("-password");
-
-
-      if (user) {
-
-        user.firebaseUid =
-          firebaseUid;
-
-        await user.save();
-
-      }
-
-    }
-
-
-    // MongoDB mein user nahi hai
-    if (!user) {
-
-      user =
-        await User.create({
-
-          firebaseUid: firebaseUid,
-
-          name:
-            req.user.name ||
-            email.split("@")[0] ||
-            "User",
-
-          email: email,
-
-          profileImage:
-            req.user.picture || "",
-
-          role: "user"
-
-        });
-
-    }
-
+    const user =
+      await findOrCreateUser(req.user);
 
     return res.status(200).json({
 
       success: true,
 
-      data: user
+      data: {
+        ...user.toObject(),
+        email: req.user.email ? user.email : ""
+      }
 
     });
 
@@ -94,9 +98,7 @@ console.log("Firebase Email:", req.user.email);
 
       success: false,
 
-      message: "Failed to fetch profile",
-
-      error: error.message
+      message: "Failed to fetch profile"
 
     });
 
@@ -113,9 +115,6 @@ const updateProfile = async (req, res) => {
 
   try {
 
-    const firebaseUid =
-      req.user.uid;
-
     const {
       name,
       profileImage
@@ -123,26 +122,11 @@ const updateProfile = async (req, res) => {
 
 
     const user =
-      await User.findOne({
-        firebaseUid: firebaseUid
-      });
-
-
-    if (!user) {
-
-      return res.status(404).json({
-
-        success: false,
-
-        message: "User not found"
-
-      });
-
-    }
+      await findOrCreateUser(req.user);
 
 
     if (
-      name !== undefined &&
+      typeof name === "string" &&
       name.trim() !== ""
     ) {
 
@@ -153,7 +137,7 @@ const updateProfile = async (req, res) => {
 
 
     if (
-      profileImage !== undefined
+      typeof profileImage === "string"
     ) {
 
       user.profileImage =

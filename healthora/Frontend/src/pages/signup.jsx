@@ -20,6 +20,7 @@ import {
 } from "firebase/auth";
 
 import { auth } from "../firebase";
+import { authErrorMessage } from "../authErrors";
 
 import "../styles/signup.css";
 
@@ -38,6 +39,10 @@ const Signup = () => {
   });
 
 
+  const [loading, setLoading] =
+    useState(false);
+
+
   const handleChange = (event) => {
 
     const {
@@ -54,60 +59,40 @@ const Signup = () => {
 
 
 
+  // Creates the profile in our database. The dashboard does the same later, so
+  // a sleeping backend must not stop the signup.
   const syncUserWithMongoDB = async (user) => {
 
-    const token =
-      await user.getIdToken();
+    try {
 
-    const API_URL =
-      "https://healthora.onrender.com";
+      // Refresh the token so that it carries the name saved just before.
+      const token =
+        await user.getIdToken(true);
 
-    const response =
-      await fetch(
-        `${API_URL}/api/users/profile`,
+      fetch(
+        "https://healthora.onrender.com/api/users/profile",
         {
-          method: "GET",
-
+          keepalive: true,
           headers: {
-            "Content-Type":
-              "application/json",
-
-            "Authorization":
-              `Bearer ${token}`,
+            "Authorization": `Bearer ${token}`,
           },
         }
-      );
+      ).catch(() => {});
 
+    } catch (error) {
 
-    if (!response.ok) {
-
-      throw new Error(
-        `Profile API failed: ${response.status}`
-      );
+      console.error("Profile sync failed:", error);
 
     }
 
-
-    const profileResult =
-      await response.json();
-
-
-    console.log(
-      "✅ MongoDB user synced:",
-      profileResult
-    );
-
-
-    return profileResult;
-
   };
-
-
 
 
   const handleSubmit = async (event) => {
 
     event.preventDefault();
+
+    setLoading(true);
 
 
     try {
@@ -158,47 +143,9 @@ const Signup = () => {
       );
 
 
-      if (
-        error.code ===
-        "auth/email-already-in-use"
-      ) {
+      alert(authErrorMessage(error));
 
-        alert(
-          "This email is already registered. Please login."
-        );
-
-      }
-
-      else if (
-        error.code ===
-        "auth/invalid-email"
-      ) {
-
-        alert(
-          "Please enter a valid email address."
-        );
-
-      }
-
-      else if (
-        error.code ===
-        "auth/weak-password"
-      ) {
-
-        alert(
-          "Password should be at least 6 characters."
-        );
-
-      }
-
-      else {
-
-        alert(
-          "Signup failed: " +
-          error.message
-        );
-
-      }
+      setLoading(false);
 
     }
 
@@ -246,20 +193,12 @@ if (isNewUser) {
         );
 
 
-        if (
-          error.code ===
-          "auth/popup-closed-by-user"
-        ) {
+        const message =
+          authErrorMessage(error);
 
-          return;
-
+        if (message) {
+          alert(message);
         }
-
-
-        alert(
-          "Google signup failed: " +
-          error.message
-        );
 
       }
 
@@ -306,33 +245,11 @@ if (isNewUser) {
         );
 
 
-        if (
-          error.code ===
-          "auth/account-exists-with-different-credential"
-        ) {
+        const message =
+          authErrorMessage(error);
 
-          alert(
-            "This email is already registered with another login method. Please login with that method first."
-          );
-
-        }
-
-        else if (
-          error.code ===
-          "auth/popup-closed-by-user"
-        ) {
-
-          return;
-
-        }
-
-        else {
-
-          alert(
-            "GitHub signup failed: " +
-            error.message
-          );
-
+        if (message) {
+          alert(message);
         }
 
       }
@@ -686,9 +603,10 @@ if (isNewUser) {
             <button
               type="submit"
               className="primary-button"
+              disabled={loading}
             >
 
-              Create Account
+              {loading ? "Creating..." : "Create Account"}
 
               <ArrowRight size={21} />
 
@@ -769,4 +687,4 @@ if (isNewUser) {
 };
 
 
-export default Signup;
+export default Signup;

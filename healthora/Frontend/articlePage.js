@@ -1,3 +1,5 @@
+import { moreArticles } from "./moreArticles.js";
+
 const API_URL = "https://healthora.onrender.com/api/articles";
 
 
@@ -39,104 +41,102 @@ function normalizeTitle(value) {
 }
 
 
+// /articleContent.js (loaded before this file) holds the main articles.
+const bundledArticles = {
+    ...moreArticles,
+    ...(typeof articleData === "undefined" ? {} : articleData)
+};
+
+
+function findBundledArticle() {
+
+    const wanted = normalizeTitle(title);
+
+    const match = Object.keys(bundledArticles).find(
+        (name) => normalizeTitle(name) === wanted
+    );
+
+    if (!match) {
+        return null;
+    }
+
+    const { time, ...rest } = bundledArticles[match];
+
+    return { title: match, readingTime: time, ...rest };
+
+}
+
+
+function showArticle(article) {
+
+    if (article.image) {
+        image.src =
+            "/" + article.image.replace(/^\/?src\/assets\//, "assets/");
+        image.alt = article.title;
+        image.style.display = "";
+    } else {
+        image.style.display = "none";
+    }
+
+    category.textContent = article.category || "General";
+    articleTitle.textContent = article.title;
+    time.textContent = article.readingTime || "5 min read";
+    content.innerHTML = article.content || "";
+
+}
+
+
 async function loadArticle() {
 
-    try {
+    // Show the copy that ships with the site at once; the free backend can
+    // take a minute to wake up.
+    const bundled = findBundledArticle();
 
-        console.log("Loading article from backend...");
+    if (bundled) {
+        showArticle(bundled);
+    } else {
+        articleTitle.textContent = "Loading article...";
+        content.innerHTML =
+            "<p>This can take up to a minute the first time.</p>";
+    }
+
+    try {
 
         const response = await fetch(API_URL);
 
         if (!response.ok) {
-            throw new Error(
-                `HTTP Error: ${response.status}`
-            );
+            throw new Error(`HTTP Error: ${response.status}`);
         }
 
-        const result = await response.json();
-
-        console.log(
-            "Articles from backend:",
-            result
-        );
-
-
-        const articles = result.data || [];
-
+        const articles = (await response.json()).data || [];
 
         const article = articles.find(
-            (item) =>
-                normalizeTitle(item.title) ===
-                normalizeTitle(title)
+            (item) => normalizeTitle(item.title) === normalizeTitle(title)
         );
 
-
-        if (!article) {
-
-            articleTitle.textContent =
-                "Article Not Found";
-
-            content.innerHTML = `
-                <p>
-                    Sorry, this article could not be found.
-                </p>
-            `;
-
+        if (article) {
+            showArticle(article);
             return;
         }
 
+        if (bundled) {
+            return;
+        }
 
-        // =========================
-        // DISPLAY ARTICLE
-        // =========================
+        articleTitle.textContent = "Article Not Found";
+        content.innerHTML = "<p>Sorry, this article could not be found.</p>";
 
-        image.src = article.image
-    ? "/" + article.image.replace(/^src\/assets\//, "assets/")
-    : "";
+    } catch (error) {
 
-        image.alt =
-            article.title;
+        console.error("Article loading failed:", error);
 
+        if (bundled) {
+            return;
+        }
 
-        category.textContent =
-            article.category || "General";
-
-
-        articleTitle.textContent =
-            article.title;
-
-
-        time.textContent =
-            article.readingTime ||
-            "5 min read";
-
-
+        articleTitle.textContent = "Unable to Load Article";
         content.innerHTML =
-            article.content || "";
-
-
-        console.log(
-            "✅ Article loaded:",
-            article.title
-        );
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "❌ Backend Article Error:",
-            error
-        );
-
-        articleTitle.textContent =
-            "Unable to Load Article";
-
-        content.innerHTML = `
-            <p>
-                Unable to connect to the backend.
-            </p>
-        `;
+            "<p>The server did not respond. Please refresh in a minute.</p>";
 
     }
 
